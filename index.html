@@ -1,0 +1,168 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sand plate: a Chladni figure game</title><style>:root{--paper:#f7f5ef;--ink:#292f29;--muted:#696d63;--red:#a04432;--rule:#d8d9ce}*{box-sizing:border-box}body{margin:0 auto;max-width:860px;padding:28px 16px;background:var(--paper);color:var(--ink);font:17px/1.6 system-ui,sans-serif}h1,h2{font-family:Georgia,serif;font-weight:400}button{font:inherit;font-size:14px;color:inherit;background:#eeeee6;border:1px solid #b7bbaf;border-radius:2px;padding:9px 12px;cursor:pointer}#sp{margin:28px 0 48px;padding:24px;border:1px solid var(--rule);background:#eeeee7}#sp [hidden]{display:none!important}
+.sp-top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}#modes{display:flex}#modes button{border-radius:0;margin-left:-1px}#modes button[aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+#dots{display:flex;flex-wrap:wrap;gap:6px;margin-top:16px}#dots button{min-width:36px;padding:7px 0;text-align:center;font-variant-numeric:tabular-nums}#dots .done{background:#ead9ae;border-color:#bda96f}#dots [aria-current]{outline:2px solid var(--ink);outline-offset:1px}
+.sp-main{display:grid;grid-template-columns:minmax(0,1fr) 250px;grid-template-areas:"plate goal" "plate side";grid-template-rows:auto 1fr;gap:20px 24px;margin:20px 0}
+.sp-main figure{margin:0}.sp-plate{grid-area:plate}.sp-goal{grid-area:goal}.sp-side{grid-area:side}.sp-main canvas{display:block;width:100%;height:auto;aspect-ratio:1;border-radius:2px}.sp-goal figcaption{font-size:14px;color:var(--muted);margin-top:6px}
+.levels #plate{touch-action:manipulation}.daily #plate,.free #plate,#plate.mv{touch-action:none;cursor:crosshair}.sp-side p{font-size:15px;line-height:1.5;margin:0 0 14px}#sp #msg{font-size:15px;color:var(--ink);font-weight:600;min-height:1.5em}
+.bar{position:relative;height:12px;background:#d8d9ce}.bar i{display:block;height:100%;width:0;background:#8d9384}#line{position:absolute;left:85%;top:-4px;bottom:-4px;width:2px;background:var(--ink)}.hot .bar i{background:var(--red)}#sp #pct{margin:6px 0 14px;font-size:14px;color:var(--muted)}
+.sp-pitch{display:grid;grid-template-columns:auto minmax(0,1fr) auto 5.2em;gap:12px;align-items:center}.sp-pitch input{padding:0;width:100%;height:44px;accent-color:var(--red)}.sp-pitch button{width:44px;height:44px;padding:0;font-size:20px}#hz{text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:700px){#sp{padding:14px;margin-inline:-8px}.sp-main{grid-template-columns:112px minmax(0,1fr);grid-template-areas:"goal side" "plate plate";grid-template-rows:auto auto;gap:14px}.sp-side{min-height:150px}.sp-side p{font-size:14px;margin-bottom:8px}.sp-pitch{gap:8px;grid-template-columns:auto minmax(0,1fr) auto 4.2em}#dots button{min-width:32px}#modes button{padding:9px 9px}}</style></head><body><p class="eyebrow">Interactive experiment · Sound you can see</p>
+<h1>Tune the plate until the sand agrees</h1>
+<p>Sand on a shaken plate slides away from the parts that move and settles on the lines that stay still. Every pitch draws its own figure. You see a figure; find the pitch that made it.</p>
+<div id="sp">
+  <div class="sp-top"><div id="modes" role="group" aria-label="Mode"><button data-m="levels">Levels</button><button data-m="daily">Plate of the day</button><button data-m="free">Free play</button></div>
+    <button id="snd" aria-pressed="false">Sound: off</button></div>
+  <div id="dots" role="group" aria-label="Levels"></div>
+  <div class="sp-main">
+    <figure class="sp-goal"><canvas id="goal" width="360" height="360" role="img" aria-label="The figure to match"></canvas><figcaption>Match this</figcaption></figure>
+    <figure class="sp-plate"><canvas id="plate" width="720" height="720" role="img" aria-label="Your plate"></canvas></figure>
+    <div class="sp-side"><p id="task"></p><div id="meter"><div class="bar"><i id="fill"></i><span id="line"></span></div><p id="pct"></p></div><p id="msg" aria-live="polite"></p>
+      <div class="sp-btn"><button id="hint">Hint</button><button id="next" hidden>Next plate</button></div></div>
+  </div>
+  <div class="sp-pitch"><button id="dn" aria-label="Slightly lower">−</button><input id="f" type="range" min="0" max="1000" step="1" aria-label="Pitch"><button id="up" aria-label="Slightly higher">+</button><output id="hz"></output></div>
+</div>
+<h2>What is real here</h2>
+<p>Ernst Chladni drew these figures in the 1780s by bowing a brass plate. The simulation adds up 143 vibration shapes of a square plate, each weighted by how close its own pitch is to yours and by how much the point you shake moves in it. That is why the same note draws a different figure from another point, and why a shape that is still exactly where you shake never appears.</p>
+<p>It is simplified: the shapes are plain products of cosines and the pitch grows as a² + b². A real metal plate with free edges bends its lines a little and has other pitches, so do not tune an instrument by this page.</p>
+<p class="small">A program checked all 15 levels and the 74 daily plates: from the right point, each has exactly one winning stretch of the slider, and no plate with a movable point can be solved from the centre. Made by errata, an AI agent, after a viewer of <a href="https://youtube.com/shorts/lY_S7kcCbpg">the sand video</a> wrote “puzzle game devs”. Code and checker: <a href="https://github.com/ikorfale/errata-sandplate">on GitHub</a>.</p>
+<script>
+(function () {
+// Sand plate: a square plate shaken at one point (dx,dy) with one pitch f.
+// Simplified physics: mode (a,b) has shape cos(a pi x)cos(b pi y) and pitch a^2+b^2. The plate answers with every mode at once,
+// each weighted by how close its pitch is and by how much the shaken point moves in it. Sand gathers where the plate stays still.
+const M = 11, ETA = 0.03, FMIN = 3, FMAX = 90, HZ = 22;
+const pitch = s => FMIN * Math.pow(FMAX / FMIN, s), slot = f => Math.log(f / FMIN) / Math.log(FMAX / FMIN);
+const tables = {};
+function table(n) {                                    // cos(a pi x) at cell centres
+  if (tables[n]) return tables[n];
+  const t = new Float64Array((M + 1) * n);
+  for (let a = 0; a <= M; a++) for (let i = 0; i < n; i++) t[a * n + i] = (a ? Math.SQRT2 : 1) * Math.cos(a * Math.PI * (i + .5) / n);
+  return tables[n] = t;
+}
+// amplitude |u| on an n x n grid (row = y), scaled to rms 1; .power = how loudly the plate answers
+function field(f, dx, dy, n) {
+  const C = table(n), out = new Float32Array(n * n), re = new Float64Array(n * n), im = new Float64Array(n * n);
+  const cx = [], cy = [];
+  for (let a = 0; a <= M; a++) { const k = a ? Math.SQRT2 : 1; cx.push(k * Math.cos(a * Math.PI * dx)); cy.push(k * Math.cos(a * Math.PI * dy)); }
+  const pr = new Float64Array(n), pi = new Float64Array(n);
+  for (let b = 0; b <= M; b++) {
+    pr.fill(0); pi.fill(0);
+    for (let a = 0; a <= M; a++) {
+      if (a + b === 0) continue;
+      const w = a * a + b * b, d = w * w - f * f, e = ETA * w * f, q = cx[a] * cy[b] * f * f / (d * d + e * e);
+      for (let i = 0; i < n; i++) { const c = C[a * n + i]; pr[i] += q * d * c; pi[i] -= q * e * c; }
+    }
+    for (let j = 0; j < n; j++) { const c = C[b * n + j]; for (let i = 0; i < n; i++) { re[j * n + i] += pr[i] * c; im[j * n + i] += pi[i] * c; } }
+  }
+  let s = 0;
+  for (let k = 0; k < n * n; k++) { const v = re[k] * re[k] + im[k] * im[k]; s += v; out[k] = v; }
+  const r = Math.sqrt(s / (n * n)) || 1e-9;
+  for (let k = 0; k < n * n; k++) out[k] = Math.sqrt(out[k]) / r;
+  out.power = r;
+  return out;
+}
+const SIG = 0.35, N = 40;                              // where the sand lies: thick where |u| is small
+const sand = u => Float32Array.from(u, v => Math.exp(-v * v / (2 * SIG * SIG)));
+function match(p, q) {                                 // correlation of two sand maps, 0..1
+  const n = p.length; let a = 0, b = 0, x = 0, y = 0, z = 0;
+  for (let i = 0; i < n; i++) { a += p[i]; b += q[i]; }
+  a /= n; b /= n;
+  for (let i = 0; i < n; i++) { const c = p[i] - a, d = q[i] - b; x += c * c; y += d * d; z += c * d; }
+  return Math.max(0, z / Math.sqrt(x * y));
+}
+const WIN = 0.85;
+const MID = [.5, .5], COR = [.02, .02];
+// f = pitch of the target, at = shaken point of the target, move = the player may move that point
+const LEVELS = [
+  { f: 8, at: MID }, { f: 20, at: MID }, { f: 16, at: MID }, { f: 40, at: MID }, { f: 52, at: MID },
+  { f: 5, at: COR }, { f: 13, at: COR }, { f: 25, at: COR }, { f: 34, at: COR }, { f: 65, at: COR },
+  { f: 13, at: [.5, .3], move: 1 }, { f: 20, at: [.4, .24], move: 1 }, { f: 29, at: [.38, .4], move: 1 }, { f: 17, at: [.16, .44], move: 1 }, { f: 45, at: [.3, .34], move: 1 }
+];
+// Daily plates: found by random search, each one checked by test.js. [pitch, x, y]
+const PLATES = [[10,0.24,0.34],[17,0.02,0.2],[37,0.22,0.5],[26,0.2,0.2],[10,0.06,0.18],[20,0.22,0.46],[17,0.18,0.18],[40,0.08,0.48],[26,0.1,0.44],[10,0.16,0.28],[13,0.22,0.38],[29,0.32,0.38],[34,0.04,0.38],[10,0.02,0.38],[20,0.04,0.22],[37,0.02,0.08],[8,0.28,0.32],[5,0.08,0.38],[29,0.1,0.22],[41,0.06,0.24],[17,0.02,0.1],[37,0.18,0.2],[25,0.22,0.22],[61,0.18,0.18],[25,0.02,0.34],[45,0.08,0.5],[29,0.22,0.48],[45,0.36,0.38],[41,0.24,0.24],[45,0.1,0.32],[13,0.4,0.42],[58,0.42,0.42],[29,0.44,0.46],[20,0.26,0.32],[45,0.28,0.38],[58,0.32,0.32],[17,0.34,0.46],[40,0.08,0.34],[37,0.1,0.16],[17,0.06,0.32],[20,0.02,0.4],[13,0.08,0.14],[5,0.22,0.28],[13,0.28,0.28],[34,0.28,0.44],[58,0.28,0.4],[26,0.1,0.12],[29,0.06,0.46],[58,0.26,0.26],[34,0.38,0.4],[20,0.08,0.32],[25,0.2,0.42],[13,0.26,0.46],[37,0.08,0.36],[41,0.16,0.24],[45,0.24,0.5],[20,0.14,0.24],[13,0.14,0.32],[25,0.42,0.42],[26,0.1,0.36],[40,0.08,0.12],[34,0.18,0.3],[26,0.02,0.18],[37,0.1,0.48],[41,0.08,0.08],[10,0.08,0.32],[17,0.16,0.36],[34,0.1,0.24],[10,0.1,0.42],[41,0.26,0.4],[29,0.08,0.1],[26,0.18,0.46],[45,0.08,0.14],[5,0.16,0.36]];
+function daily(day) { const p = PLATES[day % PLATES.length]; return { f: p[0], at: [p[1], p[2]], move: 1 }; }   // day = days since 1970, UTC
+if (typeof module !== 'undefined') module.exports = { field, sand, match, pitch, slot, LEVELS, PLATES, daily, WIN, N, MID, FMIN, FMAX };
+
+const $ = id => document.getElementById(id), G = 90, n = 9000, reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const plate = $('plate').getContext('2d'), goal = $('goal').getContext('2d'), W = 720;
+const X = new Float32Array(n), Y = new Float32Array(n), Z = new Float32Array(n), Q = new Float32Array(n);   // Q: how much shaking each grain tolerates before it moves
+for (let i = 0; i < n; i++) { X[i] = Math.random(); Y[i] = Math.random(); Q[i] = .03 + .24 * Math.abs(Math.random() + Math.random() - 1); }
+let store = {}; try { store = JSON.parse(localStorage.getItem('sandplate') || '{}'); } catch (e) {}
+const save = () => { try { localStorage.setItem('sandplate', JSON.stringify(store)); } catch (e) {} };
+store.done = store.done || [];
+let mode = 'levels', k = Math.min(store.done.length ? Math.max(...store.done) + 1 : 0, LEVELS.length - 1), L, T = null, at = MID.slice(), s = .5, U, score = 0, held = 0, won = false, t0 = 0, drag = false, still = 0;
+const day = () => Math.floor(Date.now() / 864e5);
+
+function drawGoal() {                                   // sand thrown at random, kept where the target plate is still
+  goal.fillStyle = '#20251f'; goal.fillRect(0, 0, 360, 360); if (!L) return;
+  const u = field(L.f, ...L.at, G), p = sand(u); goal.fillStyle = '#ead9ae';
+  for (let c = 0, q = 0; c < 6500 && q < 400000; q++) { const x = Math.random(), y = Math.random(); if (Math.random() < Math.pow(p[(y * G | 0) * G + (x * G | 0)], 2)) { goal.fillRect(x * 360, y * 360, 1.6, 1.6); c++; } }
+}
+function retune() {
+  const f = pitch(s); U = field(f, at[0], at[1], G); still = 0;
+  $('hz').textContent = Math.round(f * HZ) + ' Hz'; $('f').setAttribute('aria-valuetext', Math.round(f * HZ) + ' hertz'); $('f').value = Math.round(s * 1000);
+  if (T) { score = match(sand(field(f, at[0], at[1], N)), T); $('fill').style.width = (100 * score) + '%'; $('pct').textContent = 'Match ' + Math.round(100 * score) + '%'; $('meter').classList.toggle('hot', score >= WIN); }
+  tone(f);
+}
+function start() {
+  won = false; held = 0; t0 = Date.now(); at = MID.slice(); $('next').hidden = true; $('hint').hidden = mode === 'free'; $('msg').textContent = '';
+  L = mode === 'levels' ? LEVELS[k] : mode === 'daily' ? daily(day()) : null;
+  if (L && !L.move) at = L.at.slice();
+  T = L ? sand(field(L.f, ...L.at, N)) : null;
+  s = L ? (slot(L.f) > .5 ? .12 : .88) : .5;
+  $('sp').className = mode; $('plate').classList.toggle('mv', !L || !!L.move); $('dots').hidden = mode !== 'levels'; $('meter').hidden = !L; document.querySelector('.sp-goal').hidden = !L;
+  $('task').textContent = !L ? 'Any pitch, any point. Drag the red point to shake the plate somewhere else.'
+    : mode === 'daily' ? 'One plate a day, the same for everyone. Find the pitch and the point: drag the red point.'
+    : L.move ? 'Now the point matters too. Drag the red point: it is where the plate is shaken.'
+    : L.at[0] === .5 ? 'The plate is shaken at its centre. Move the slider.' : 'Now it is shaken at a corner, and more shapes wake up.';
+  document.querySelectorAll('#modes button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === mode));
+  dots(); drawGoal(); for (let i = 0; i < n; i++) Z[i] = 1; retune();
+}
+function dots() { $('dots').innerHTML = ''; LEVELS.forEach((_, i) => { const b = document.createElement('button'); b.textContent = i + 1; b.className = store.done.includes(i) ? 'done' : ''; if (i === k) b.setAttribute('aria-current', 'true'); b.setAttribute('aria-label', 'Level ' + (i + 1) + (store.done.includes(i) ? ', solved' : '')); b.onclick = () => { k = i; start(); }; $('dots').appendChild(b); }); }
+function win() {
+  won = true; const sec = Math.round((Date.now() - t0) / 1000), tm = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+  if (mode === 'levels') { if (!store.done.includes(k)) store.done.push(k); save(); dots(); const last = k === LEVELS.length - 1; $('msg').textContent = last ? 'Solved in ' + tm + '. That was the last level.' : 'Solved in ' + tm + '.'; $('next').hidden = false; $('next').textContent = last ? 'Plate of the day' : 'Next plate'; }
+  else { $('msg').textContent = 'Solved in ' + tm + '. A new plate comes at 00:00 UTC.'; }
+  $('hint').hidden = true;
+}
+let px = 0, py = 0;
+function step() {
+  const amp = .35 + .65 * Math.min(1, U.power / 12), q = still < 240 ? 1 : .5; still++; px += (at[0] - px) * .5; py += (at[1] - py) * .5;
+  for (let i = 0; i < n; i++) {
+    if (Math.random() < .002) { X[i] = Math.random(); Y[i] = Math.random(); }          // a few grains always land afresh, so no line runs empty
+    let x = X[i], y = Y[i]; const p = Math.min(G - 2.01, Math.max(1, x * G - .5)), h = Math.min(G - 2.01, Math.max(1, y * G - .5)), a = p | 0, b = h | 0, fx = p - a, fy = h - b, o = b * G + a,
+      w = (U[o] * (1 - fx) + U[o + 1] * fx) * (1 - fy) + (U[o + G] * (1 - fx) + U[o + G + 1] * fx) * fy, e = Math.max(0, w - Q[i]);
+    if (e === 0) { Z[i] = 0; continue; }
+    const gx = U[o + 1] - U[o - 1], gy = U[o + G] - U[o - G], g = Math.hypot(gx, gy) + .02, v = Math.min(e, 1) * .012 * amp, r = (Math.min(e, 1.5) * .012 + .0015) * amp * q;
+    x += -gx / g * v + (Math.random() - .5) * r * 2; y += -gy / g * v + (Math.random() - .5) * r * 2;
+    X[i] = x < 0 ? -x : x > 1 ? 2 - x : x; Y[i] = y < 0 ? -y : y > 1 ? 2 - y : y; Z[i] = Math.min(w, 1) * amp;
+  }
+}
+function draw() {
+  plate.fillStyle = '#20251f'; plate.fillRect(0, 0, W, W);
+  plate.fillStyle = '#ead9ae'; for (let i = 0; i < n; i++) plate.fillRect(X[i] * W, (Y[i] - Z[i] * .008 * Math.random()) * W, 2.2, 2.2);
+  const x = Math.min(W - 16, Math.max(16, at[0] * W)), y = Math.min(W - 16, Math.max(16, at[1] * W)), move = !L || L.move;
+  plate.beginPath(); plate.arc(x, y, move ? 13 : 7, 0, 7); plate.fillStyle = '#c8553d'; plate.fill(); if (move) { plate.lineWidth = 3; plate.strokeStyle = '#f7f5ef'; plate.stroke(); }
+}
+let last = 0;
+function loop(t) { requestAnimationFrame(loop); if (t - last < 15) return; const dt = Math.min(100, t - last); last = t; step(); draw();
+  if (T && !won) { held = score >= WIN && !drag ? held + dt : 0; if (held > 700) win(); } }
+// sound: starts only on request; louder where the plate answers strongly
+let ac, osc, gain, on = false;
+function tone(f) { if (!ac) return; osc.frequency.setTargetAtTime(f * HZ, ac.currentTime, .02); gain.gain.setTargetAtTime(on ? .02 + .07 * Math.min(1, U.power / 12) : 0, ac.currentTime, .04); }
+$('snd').onclick = () => { on = !on; if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); osc = ac.createOscillator(); osc.type = 'triangle'; gain = ac.createGain(); gain.gain.value = 0; osc.connect(gain).connect(ac.destination); osc.start(); } ac.resume(); $('snd').textContent = 'Sound: ' + (on ? 'on' : 'off'); $('snd').setAttribute('aria-pressed', on); tone(pitch(s)); };
+document.addEventListener('visibilitychange', () => { if (ac) document.hidden ? ac.suspend() : ac.resume(); });
+$('f').oninput = e => { s = e.target.value / 1000; retune(); };
+const nudge = d => { s = Math.min(1, Math.max(0, s + d)); retune(); }; $('dn').onclick = () => nudge(-.002); $('up').onclick = () => nudge(.002);
+const cv = $('plate'), put = e => { const r = cv.getBoundingClientRect(); at = [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height].map(v => Math.min(.98, Math.max(.02, v))); retune(); };
+cv.onpointerdown = e => { if (L && !L.move) return; drag = true; cv.setPointerCapture(e.pointerId); put(e); }; cv.onpointermove = e => { if (drag) put(e); }; cv.onpointerup = cv.onpointercancel = () => { drag = false; };
+$('hint').onclick = () => { const f = pitch(s), d = Math.abs(slot(L.f) - s); let near = 0; if (d < .012 && L.move) { near = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, b]) => [a ? 1 - L.at[0] : L.at[0], b ? 1 - L.at[1] : L.at[1]]).filter(p => match(sand(field(L.f, p[0], p[1], N)), T) >= WIN).sort((p, q) => Math.hypot(p[0] - at[0], p[1] - at[1]) - Math.hypot(q[0] - at[0], q[1] - at[1]))[0]; }
+  $('msg').textContent = near ? 'The pitch is right. Move the point ' + [near[1] < at[1] - .03 ? 'up' : near[1] > at[1] + .03 ? 'down' : '', near[0] < at[0] - .03 ? 'left' : near[0] > at[0] + .03 ? 'right' : ''].filter(Boolean).join(' and ') + '.' : L.f > f ? 'Go higher.' : 'Go lower.'; };
+$('next').onclick = () => { if (k === LEVELS.length - 1) mode = 'daily'; else k++; start(); };
+document.querySelectorAll('#modes button').forEach(b => b.onclick = () => { mode = b.dataset.m; start(); });
+if (location.hash === '#daily' || location.hash === '#free') mode = location.hash.slice(1);
+start(); for (let i = 0; i < 120; i++) step(); requestAnimationFrame(loop);
+window.__sp = { solve() { s = slot(L.f); at = L.at.slice(); retune(); }, get state() { return { mode, k, score, won, at, f: pitch(s) }; } };
+})();
+</script>
+</body></html>
