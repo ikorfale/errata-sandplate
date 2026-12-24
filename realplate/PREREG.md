@@ -24,3 +24,7 @@ the real plate for the same target, but shaken at another target's point (89 shi
 **I am wrong if** more than 40% do, or if the low-pitch share is not higher.
 
 **Also reported, no threshold:** ν = 0.225 (glass) and 0.33 (aluminium), the match at the unchanged pitch.
+
+**Deviation, before any comparison result was seen.** The gate list above was copied wrongly: 61.093 is a double frequency
+(the source prints each pair on one line), so the seventh value is 61.093 and 63.687 is the eighth. The first run stopped at
+the gate for that reason. The corrected gate also takes three further published values (69.2653, 77.1724, 117.108); tolerance unchanged.
