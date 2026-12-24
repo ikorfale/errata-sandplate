@@ -1,5 +1,7 @@
 """Real free-edge square plate (Kirchhoff, Ritz in Legendre polynomials) against the game's cosine plate. See PREREG.md."""
 import json, subprocess, sys, os
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")            # the runs are parallel instead, 4 processes
+from multiprocessing import Pool
 import numpy as np
 from numpy.polynomial import legendre as L
 from scipy.linalg import eigh
@@ -58,9 +60,18 @@ def targets():
          "console.log(JSON.stringify(t.map(p=>({p,s:Array.from(c.sand(c.field(p[0],p[1],p[2],c.N)))}))))"
     return json.loads(subprocess.check_output(['node', '-e', js, os.path.join(HERE, '..', 'core.js')]))
 
+def run(job):
+    name, T, F = job; shift = 37 if 'other point' in name else 0
+    p = cos_plate() if name.startswith('cosine') else real_plate({'nu .225': .225, 'nu .33': .33}.get(name, .3), 'rigid' in name)[0]
+    best, arg, same = [], [], []
+    for i, t in enumerate(T):
+        pt, s = T[(i + shift) % len(T)]['p'][1:], np.array(t['s']); m = match(s, p.sand(F, pt))
+        best.append(m.max()); arg.append(F[m.argmax()]); same.append(match(s, p.sand(t['p'][0], pt))[0])
+    return np.array(best), np.array(arg), np.array(same)
+
 if __name__ == '__main__':
     pub = np.array([13.468, 19.596, 24.270, 34.8008, 34.8008, 61.093, 61.093, 63.687, 69.2653, 77.1724, 105.461, 105.461, 117.108])
-    pl, om = real_plate(.3); got = om[3:15]; err = abs(got / pub - 1).max()
+    pl, om = real_plate(.3); got = om[3:16]; err = abs(got / pub - 1).max()
     print('rigid modes', om[:3].round(4), '| solver', got.round(4), '| worst error %.4f%%' % (100 * err))
     if err > 1e-4: sys.exit('gate failed')
     T = targets(); C = cos_plate(); F = np.geomspace(1, 110, 1500)
@@ -68,16 +79,11 @@ if __name__ == '__main__':
     print('python copy of core.js, largest sand difference: %.1e' % worst)
     print('positive control, lowest self match: %.4f' % min(match(np.array(t['s']), C.sand(t['p'][0], t['p'][1:]))[0] for t in T))
     f0 = np.array([t['p'][0] for t in T]); low = f0 <= 20; n = len(T)
-    def run(p, shift=0):
-        best, arg, same = [], [], []
-        for i, t in enumerate(T):
-            pt = T[(i + shift) % n]['p'][1:]; m = match(np.array(t['s']), p.sand(F, pt))
-            best.append(m.max()); arg.append(F[m.argmax()]); same.append(match(np.array(t['s']), p.sand(t['p'][0], pt))[0])
-        return map(np.array, (best, arg, same))
+    names = ['nu .3 main', 'nu .3 rigid', 'nu .225', 'nu .33', 'nu .3, other point', 'cosine, other point']
+    with Pool(4) as pool: res = pool.map(run, [(k, T, F) for k in names], chunksize=1)
     out = {}
-    for name, p, sh in [('nu .3 main', pl, 0), ('nu .3 rigid', real_plate(.3, 1)[0], 0), ('nu .225', real_plate(.225)[0], 0),
-                        ('nu .33', real_plate(.33)[0], 0), ('nu .3, other point', pl, 37), ('cosine, other point', C, 37)]:
-        b, a, s = run(p, sh); ok = b >= WIN
+    for name, (b, a, s) in zip(names, res):
+        ok = b >= WIN
         print(f'{name:20s} pass {ok.sum():2d}/{n} | pitch<=20 {ok[low].sum()}/{low.sum()}, above {ok[~low].sum()}/{(~low).sum()} | median best {np.median(b):.3f} | same pitch: pass {(s >= WIN).sum()}, median {np.median(s):.3f}')
         out[name] = dict(best=b.round(4).tolist(), at=a.round(3).tolist(), same=s.round(4).tolist())
     json.dump(dict(targets=[t['p'] for t in T], runs=out), open(os.path.join(HERE, 'result.json'), 'w'))
